@@ -55,27 +55,65 @@ FindBlockPower(grid *Grid, s32 LeftX, s32 TopY, s32 Size)
     return(Result);
 }
 
+inline s32
+FindBlockPower(grid *Grid, grid *Cache, s32 LeftX, s32 TopY, s32 Size)
+{
+    s32 Result = Cache->Power[TopY][LeftX];
+    s32 RightX = LeftX + Size - 1;
+    s32 BottomY = TopY + Size - 1;
+    for(s32 Y = TopY;
+        Y <= BottomY;
+        ++Y)
+    {
+        Result += Grid->Power[Y][RightX];
+    }
+    for(s32 X = LeftX;
+        X <= (RightX - 1);
+        ++X)
+    {
+        Result += Grid->Power[BottomY][X];
+    }
+    Cache->Power[TopY][LeftX] = Result;
+    return(Result);
+}
+
+internal void
+FillCache(grid *Grid, grid *Cache)
+{
+    s32 BlockSize = 2;
+    for(s32 TopY = 1;
+        (TopY + BlockSize - 1) <= GRID_SIZE;
+        ++TopY)
+    {
+        for(s32 LeftX = 1;
+            (LeftX + BlockSize - 1) <= GRID_SIZE;
+            ++LeftX)
+        {
+            Cache->Power[TopY][LeftX] = FindBlockPower(Grid, LeftX, TopY, BlockSize);
+        }
+    }
+}
+
 struct find_block_result
 {
     s32 X, Y, Power;
 };
 
 internal find_block_result
-FindBlockWithMaxPower(grid *Grid, s32 BlockSize)
+FindBlockWithMaxPower(grid *Grid, grid *Cache, s32 BlockSize)
 {
     find_block_result Result = {};
-    s32 GridSize = 300;
     Result.Power = INT_MIN;
 
     for(s32 TopY = 1;
-        (TopY + BlockSize - 1) <= GridSize;
+        (TopY + BlockSize - 1) <= GRID_SIZE;
         ++TopY)
     {
         for(s32 LeftX = 1;
-            (LeftX + BlockSize - 1) <= GridSize;
+            (LeftX + BlockSize - 1) <= GRID_SIZE;
             ++LeftX)
         {
-            s32 BlockPower = FindBlockPower(Grid, LeftX, TopY, BlockSize);
+            s32 BlockPower = FindBlockPower(Grid, Cache, LeftX, TopY, BlockSize);
             if(Result.Power < BlockPower)
             {
                 Result.Power = BlockPower;
@@ -89,24 +127,24 @@ FindBlockWithMaxPower(grid *Grid, s32 BlockSize)
 }
 
 internal void
-SolvePart1(grid *Grid)
+SolvePart1(grid *Grid, grid *Cache)
 {
-    find_block_result R = FindBlockWithMaxPower(Grid, 3);
+    find_block_result R = FindBlockWithMaxPower(Grid, Cache, 3);
     printf("%d,%d\n", R.X, R.Y);
 }
 
 internal void
-SolvePart2(grid *Grid)
+SolvePart2(grid *Grid, grid *Cache)
 {
     find_block_result Found = {};
     Found.Power = INT_MIN;
     s32 FoundSize = 0;
 
     for(s32 BlockSize = 3;
-        BlockSize <= 300;
+        BlockSize <= GRID_SIZE;
         ++BlockSize)
     {
-        find_block_result R = FindBlockWithMaxPower(Grid, BlockSize);
+        find_block_result R = FindBlockWithMaxPower(Grid, Cache, BlockSize);
         if(Found.Power < R.Power)
         {
             Found = R;
@@ -124,10 +162,15 @@ main(int ArgCount, char **Args)
     if(Input)
     {
         s32 GridSerialNumber = ParseS32(Input);
-        static grid Grid;
+
+        static grid Grid, Cache;
         FillGrid(&Grid, GridSerialNumber);
-        SolvePart1(&Grid);
-        SolvePart2(&Grid);
+
+        FillCache(&Grid, &Cache);
+        SolvePart1(&Grid, &Cache);
+
+        FillCache(&Grid, &Cache);
+        SolvePart2(&Grid, &Cache);
     }
     else
     {
