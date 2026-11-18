@@ -1,8 +1,10 @@
 #include "lib.h"
 
+#define DEBUG_OUTPUT 0
+
 struct pots
 {
-    u8 HasPlant[256];
+    u8 HasPlant[512];
 };
 
 #define GROUP_SIZE 5
@@ -116,9 +118,9 @@ AdvanceGeneration(pots *InputPots, pots *OutputPots, conversion *Conversions)
 }
 
 internal void
-PrintPots(u32 Iteration, pots *Pots)
+PrintPots(s64 Iteration, pots *Pots)
 {
-    printf("%u: ", Iteration);
+    printf("%I64u: ", Iteration);
     for(u32 PotIndex = 0;
         PotIndex < ArrayCount(Pots->HasPlant);
         ++PotIndex)
@@ -135,29 +137,99 @@ PrintPots(u32 Iteration, pots *Pots)
     printf("\n");
 }
 
-internal void
-SolvePart1(parsed_input ParsedInput)
+struct identical_with_offset_result
 {
-    pots *Pots = (pots *)calloc(1, sizeof(pots));
-    pots *TempPots = (pots *)calloc(1, sizeof(pots));
+    b32 Success;
+    s32 Offset;
+};
 
-    s32 OriginPotIndex = ArrayCount(Pots->HasPlant) / 2;
+struct non_empty_indices
+{
+    s32 First;
+    s32 Last;
+};
+
+inline non_empty_indices
+GetNonEmptyIndices(pots *Pots)
+{
+    non_empty_indices Result = {};
+    for(s32 Index = 0;
+        Index < ArrayCount(Pots->HasPlant);
+        ++Index)
+    {
+        if(Pots->HasPlant[Index])
+        {
+            Result.First = Index;
+            break;
+        }
+    }
+    for(s32 Index = ArrayCount(Pots->HasPlant) - 1;
+        Index >= 0;
+        --Index)
+    {
+        if(Pots->HasPlant[Index])
+        {
+            Result.Last = Index;
+            break;
+        }
+    }
+    return(Result);
+}
+
+internal identical_with_offset_result
+IdenticalWithOffset(pots *CurrentPots, pots *NextPots)
+{
+    identical_with_offset_result Result = {};
+
+    non_empty_indices CurrentNonEmptyIndices = GetNonEmptyIndices(CurrentPots);
+    non_empty_indices NextNonEmptyIndices = GetNonEmptyIndices(NextPots);
+
+    s32 FirstOffset = NextNonEmptyIndices.First - CurrentNonEmptyIndices.First;
+    s32 LastOffset = NextNonEmptyIndices.Last - CurrentNonEmptyIndices.Last;
+
+    if(FirstOffset == LastOffset)
+    {
+        Result.Success = true;
+        Result.Offset = FirstOffset;
+
+        for(s32 Index = CurrentNonEmptyIndices.First;
+            Index < CurrentNonEmptyIndices.Last;
+            ++Index)
+        {
+            if(CurrentPots->HasPlant[Index] != NextPots->HasPlant[Index + FirstOffset])
+            {
+                Result.Success = false;
+                break;
+            }
+        }
+    }
+
+    return(Result);
+}
+
+internal void
+Solve(parsed_input ParsedInput, s64 GenerationCount)
+{
+    pots *PotsStorage = (pots *)calloc(2, sizeof(pots));
+
+    pots *CurrentPots = PotsStorage + 0;
+    pots *NextPots = PotsStorage + 1;
+
+    s32 OriginPotIndex = ArrayCount(CurrentPots->HasPlant) / 2;
 
     for(u32 Index = 0;
         Index < ParsedInput.InitialStateLength;
         ++Index)
     {
         u32 PotIndex = OriginPotIndex + Index;
-        Pots->HasPlant[PotIndex] = ParsedInput.InitialState[Index];
+        CurrentPots->HasPlant[PotIndex] = ParsedInput.InitialState[Index];
     }
 
-    pots *InputPots = Pots;
-    pots *OutputPots = TempPots;
 
-#if 0
+#if DEBUG_OUTPUT
     printf("   ");
     for(s32 Index = 0;
-        Index < ArrayCount(Pots->HasPlant);
+        Index < ArrayCount(CurrentPots->HasPlant);
         ++Index)
     {
         if(Index >= OriginPotIndex)
@@ -178,41 +250,49 @@ SolvePart1(parsed_input ParsedInput)
         }
     }
     printf("\n");
-    PrintPots(0, Pots);
+    PrintPots(0, CurrentPots);
 #endif
 
-    for(u32 GenerationIndex = 0;
-        GenerationIndex < 20;
+    identical_with_offset_result IdenticalCheckResult = {};
+    s64 GenerationIndex = 0;
+
+    for(;
+        (GenerationIndex < GenerationCount) && !IdenticalCheckResult.Success;
         ++GenerationIndex)
     {
-        *OutputPots = {};
-        AdvanceGeneration(InputPots, OutputPots, ParsedInput.Conversions);
-#if 0
-        PrintPots(GenerationIndex + 1, OutputPots);
+        *NextPots = {};
+        AdvanceGeneration(CurrentPots, NextPots, ParsedInput.Conversions);
+#if DEBUG_OUTPUT
+        PrintPots(GenerationIndex + 1, NextPots);
 #endif
 
-        pots *SwapPots = InputPots;
-        InputPots = OutputPots;
-        OutputPots = SwapPots;
+        IdenticalCheckResult = IdenticalWithOffset(CurrentPots, NextPots);
+
+        pots *SwapPots = CurrentPots;
+        CurrentPots = NextPots;
+        NextPots = SwapPots;
     }
 
-    Assert(Pots == InputPots);
+    s64 Offset = 0;
+    if(GenerationIndex < GenerationCount)
+    {
+        Offset = (GenerationCount - GenerationIndex) * IdenticalCheckResult.Offset;
+    }
 
-    s32 Sum = 0;
-    for(s32 PotIndex = 0;
-        PotIndex < ArrayCount(Pots->HasPlant);
+    s64 Sum = 0;
+    for(s64 PotIndex = 0;
+        PotIndex < ArrayCount(CurrentPots->HasPlant);
         ++PotIndex)
     {
-        if(Pots->HasPlant[PotIndex])
+        if(CurrentPots->HasPlant[PotIndex])
         {
-            s32 PotNumber = PotIndex - OriginPotIndex;
-            Sum += PotNumber;
+            s64 PotNumber = PotIndex - OriginPotIndex;
+            Sum += (PotNumber + Offset);
         }
     }
-    printf("%d\n", Sum);
+    printf("%I64d\n", Sum);
 
-    free(TempPots);
-    free(Pots);
+    free(PotsStorage);
 }
 
 int
@@ -223,7 +303,8 @@ main(int ArgCount, char **Args)
     if(Input)
     {
         parsed_input ParsedInput = ParseInput(Input);
-        SolvePart1(ParsedInput);
+        Solve(ParsedInput, 20);
+        Solve(ParsedInput, 50000000000);
     }
     else
     {
