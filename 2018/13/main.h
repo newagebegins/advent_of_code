@@ -42,6 +42,7 @@ struct cart
     v2i P;
     v2i V;
     u8 TurnMatrixIndex;
+    b32 Removed;
 };
 
 struct state
@@ -53,8 +54,14 @@ struct state
     u32 CartCount;
     cart *Carts;
 
-    b32 Collision;
+#define INVALID_COORD -1
     v2i FirstCollisionP;
+};
+
+struct check_collision_result
+{
+    b32 Collided;
+    u32 OtherCartIndex;
 };
 
 #endif

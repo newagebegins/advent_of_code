@@ -69,10 +69,10 @@ SortCarts(state *State)
     }
 }
 
-internal b32
-Collided(state *State, u32 MovedCartIndex)
+internal check_collision_result
+CheckCollision(state *State, u32 MovedCartIndex)
 {
-    b32 Result = false;
+    check_collision_result Result = {};
     cart MovedCart = State->Carts[MovedCartIndex];
     for(u32 CartIndex = 0;
         CartIndex < State->CartCount;
@@ -81,10 +81,12 @@ Collided(state *State, u32 MovedCartIndex)
         if(CartIndex != MovedCartIndex)
         {
             cart Cart = State->Carts[CartIndex];
-            if((Cart.P.x == MovedCart.P.x) &&
+            if(!Cart.Removed &&
+               (Cart.P.x == MovedCart.P.x) &&
                (Cart.P.y == MovedCart.P.y))
             {
-                Result = true;
+                Result.Collided = true;
+                Result.OtherCartIndex = CartIndex;
                 break;
             }
         }
@@ -100,53 +102,91 @@ Tick(state *State)
         ++CartIndex)
     {
         cart *Cart = State->Carts + CartIndex;
-        Cart->P.x += Cart->V.x;
-        Cart->P.y += Cart->V.y;
 
-        if(Collided(State, CartIndex))
+        if(!Cart->Removed)
         {
-            State->Collision = true;
-            State->FirstCollisionP = Cart->P;
-            break;
+            Cart->P.x += Cart->V.x;
+            Cart->P.y += Cart->V.y;
+
+            check_collision_result CheckResult = CheckCollision(State, CartIndex);
+            if(CheckResult.Collided)
+            {
+                if(State->FirstCollisionP.x == INVALID_COORD)
+                {
+                    State->FirstCollisionP = Cart->P;
+                }
+                Cart->Removed = true;
+                Assert(!State->Carts[CheckResult.OtherCartIndex].Removed);
+                State->Carts[CheckResult.OtherCartIndex].Removed = true;
+            }
+
+            if(!Cart->Removed)
+            {
+                path Path = (path)State->Map[Cart->P.y*State->MapWidth + Cart->P.x];
+                switch(Path)
+                {
+                    case Path_Horizontal:
+                    case Path_Vertical:
+                    {
+                        // NOTE(slava): Nothing to do
+                    } break;
+
+                    case Path_Intersection:
+                    {
+                        Cart->V = Multiply(TurnMatrices[Cart->TurnMatrixIndex], Cart->V);
+                        Cart->TurnMatrixIndex = (Cart->TurnMatrixIndex + 1) % ArrayCount(TurnMatrices);
+                    } break;
+
+                    case Path_CornerTopLeft:
+                    case Path_CornerTopRight:
+                    case Path_CornerBottomLeft:
+                    case Path_CornerBottomRight:
+                    {
+                        // NOTE(slava): Reflect the velocity vector
+                        v2i Normal = Normals[Path];
+                        Cart->V.x += Normal.x;
+                        Cart->V.y += Normal.y;
+                    } break;
+
+                    InvalidDefaultCase;
+                }
+            }
         }
+    }
 
-        path Path = (path)State->Map[Cart->P.y*State->MapWidth + Cart->P.x];
-        switch(Path)
+    for(u32 CartIndex = 0;
+        CartIndex < State->CartCount;
+        )
+    {
+        cart *Cart = State->Carts + CartIndex;
+        if(Cart->Removed)
         {
-            case Path_Horizontal:
-            case Path_Vertical:
-            {
-                // NOTE(slava): Nothing to do
-            } break;
-
-            case Path_Intersection:
-            {
-                Cart->V = Multiply(TurnMatrices[Cart->TurnMatrixIndex], Cart->V);
-                Cart->TurnMatrixIndex = (Cart->TurnMatrixIndex + 1) % ArrayCount(TurnMatrices);
-            } break;
-
-            case Path_CornerTopLeft:
-            case Path_CornerTopRight:
-            case Path_CornerBottomLeft:
-            case Path_CornerBottomRight:
-            {
-                // NOTE(slava): Reflect the velocity vector
-                v2i Normal = Normals[Path];
-                Cart->V.x += Normal.x;
-                Cart->V.y += Normal.y;
-            } break;
-
-            InvalidDefaultCase;
+            *Cart = State->Carts[--State->CartCount];
+        }
+        else
+        {
+            ++CartIndex;
         }
     }
 
     SortCarts(State);
 }
 
+inline b32
+IsHorizontal(char C)
+{
+    b32 Result = ((C == '-') ||
+                  (C == '+') ||
+                  (C == '<') ||
+                  (C == '>'));
+    return(Result);
+}
+
 internal state
 ParseInput(char *Input)
 {
     state Result = {};
+    Result.FirstCollisionP = {INVALID_COORD, INVALID_COORD};
     Result.MapHeight = CountLines(Input);
 
     char *FirstEndOfLine = Input;
@@ -216,7 +256,7 @@ ParseInput(char *Input)
                     }
                     else
                     {
-                        if((*(At - 1) == '-') || (*(At - 1) == '+'))
+                        if(IsHorizontal(*(At - 1)))
                         {
                             Path = Path_CornerBottomRight;
                         }
@@ -235,7 +275,7 @@ ParseInput(char *Input)
                     }
                     else
                     {
-                        if((*(At - 1) == '-') || (*(At - 1) == '+'))
+                        if(IsHorizontal(*(At - 1)))
                         {
                             Path = Path_CornerTopRight;
                         }
@@ -390,11 +430,6 @@ PrintState(state *State)
         PrintedMap[Cart.P.y*State->MapWidth + Cart.P.x] = Char;
     }
 
-    if(State->Collision)
-    {
-        PrintedMap[State->FirstCollisionP.y*State->MapWidth + State->FirstCollisionP.x] = 'X';
-    }
-
     PrintedMapAt = PrintedMap;
     for(s32 Y = 0;
         Y < State->MapHeight;
@@ -426,12 +461,16 @@ main(int ArgCount, char **Args)
         InitializeNormals();
         state State = ParseInput(Input);
         PrintState(&State);
-        while(!State.Collision)
+        while(State.CartCount > 1)
         {
             Tick(&State);
             PrintState(&State);
         }
         printf("%d,%d\n", State.FirstCollisionP.x, State.FirstCollisionP.y);
+
+        Assert(State.CartCount == 1);
+        cart LastCart = State.Carts[0];
+        printf("%d,%d\n", LastCart.P.x, LastCart.P.y);
     }
     else
     {
