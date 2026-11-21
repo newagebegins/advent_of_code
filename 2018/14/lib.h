@@ -299,6 +299,18 @@ StringsAreEqual(str A, char *B)
 }
 
 inline u32
+StringLength(char *String)
+{
+    char *End = String;
+    while(*End)
+    {
+        ++End;
+    }
+    u32 Result = (u32)(End - String);
+    return(Result);
+}
+
+inline u32
 AbsoluteValue(s32 X)
 {
     u32 Result = (X < 0) ? -X : X;
