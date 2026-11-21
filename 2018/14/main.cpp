@@ -1,99 +1,129 @@
 #include "lib.h"
+#include "main.h"
 
 #define DEBUG_OUTPUT 0
 
-#define TARGET_COUNT 10
-#define ELF_COUNT 2
-
 #if DEBUG_OUTPUT
 internal void
-PrintScores(u32 ScoreCount, u8 *Scores, u32 *ScoreAt)
+PrintState(state *State)
 {
     for(u32 ScoreIndex = 0;
-        ScoreIndex < ScoreCount;
+        ScoreIndex < State->ScoreCount;
         ++ScoreIndex)
     {
         char Prefix = ' ';
         char Suffix = ' ';
-        if(ScoreIndex == ScoreAt[0])
+        if(ScoreIndex == State->ScoreAt[0])
         {
             Prefix = '(';
             Suffix = ')';
         }
-        else if(ScoreIndex == ScoreAt[1])
+        else if(ScoreIndex == State->ScoreAt[1])
         {
             Prefix = '[';
             Suffix = ']';
         }
-        printf("%c%u%c", Prefix, Scores[ScoreIndex], Suffix);
+        printf("%c%u%c", Prefix, State->Scores[ScoreIndex], Suffix);
     }
     printf("\n");
 }
 #else
-#define PrintScores(...)
+#define PrintState(...)
 #endif
 
-internal void
-SolvePart1(char *Input)
+internal state
+CreateState()
 {
-    u32 PrefixCount = ParseU32(Input);
-    u32 MaxScoreCount = PrefixCount + TARGET_COUNT + 1;
-    u8 *Scores = (u8 *)malloc(MaxScoreCount * sizeof(u8));
+    state State = {};
+    State.MaxScoreCount = 128;
+    State.Scores = (u8 *)malloc(State.MaxScoreCount * sizeof(u8));
     u8 InitialScores[ELF_COUNT] = {3, 7};
     for(u32 ScoreIndex = 0;
         ScoreIndex < ELF_COUNT;
         ++ScoreIndex)
     {
-        Scores[ScoreIndex] = InitialScores[ScoreIndex];
+        State.Scores[ScoreIndex] = InitialScores[ScoreIndex];
     }
-    u32 ScoreCount = ELF_COUNT;
-    u32 ScoreAt[ELF_COUNT];
+    State.ScoreCount = ELF_COUNT;
     for(u32 ElfIndex = 0;
         ElfIndex < ELF_COUNT;
         ++ElfIndex)
     {
-        ScoreAt[ElfIndex] = ElfIndex;
+        State.ScoreAt[ElfIndex] = ElfIndex;
     }
-    PrintScores(ScoreCount, Scores, ScoreAt);
-    while(ScoreCount < (PrefixCount + TARGET_COUNT))
+
+    return(State);
+}
+
+internal void
+FreeState(state *State)
+{
+    free(State->Scores);
+    State->Scores = 0;
+}
+
+internal s32
+AddRecipes(state *State)
+{
+    u8 Sum = 0;
+    for(u32 ElfIndex = 0;
+        ElfIndex < ELF_COUNT;
+        ++ElfIndex)
     {
-        u8 Sum = 0;
-        for(u32 ElfIndex = 0;
-            ElfIndex < ELF_COUNT;
-            ++ElfIndex)
-        {
-            Sum += Scores[ScoreAt[ElfIndex]];
-        }
-        if(Sum < 10)
-        {
-            Scores[ScoreCount++] = Sum;
-        }
-        else
-        {
-            Scores[ScoreCount++] = Sum / 10;
-            Scores[ScoreCount++] = Sum % 10;
-        }
-        for(u32 ElfIndex = 0;
-            ElfIndex < ELF_COUNT;
-            ++ElfIndex)
-        {
-            ScoreAt[ElfIndex] = (ScoreAt[ElfIndex] + 1 + Scores[ScoreAt[ElfIndex]]) % ScoreCount;
-        }
-        PrintScores(ScoreCount, Scores, ScoreAt);
+        Sum += State->Scores[State->ScoreAt[ElfIndex]];
+    }
+    if(State->MaxScoreCount < (State->ScoreCount + 2))
+    {
+        State->MaxScoreCount *= 2;
+        State->Scores = (u8 *)realloc(State->Scores, State->MaxScoreCount * sizeof(u8));
+    }
+    s32 AddedCount;
+    if(Sum < 10)
+    {
+        State->Scores[State->ScoreCount++] = Sum;
+        AddedCount = 1;
+    }
+    else
+    {
+        State->Scores[State->ScoreCount++] = Sum / 10;
+        State->Scores[State->ScoreCount++] = Sum % 10;
+        AddedCount = 2;
+    }
+    for(u32 ElfIndex = 0;
+        ElfIndex < ELF_COUNT;
+        ++ElfIndex)
+    {
+        State->ScoreAt[ElfIndex] = (State->ScoreAt[ElfIndex] + 1 + State->Scores[State->ScoreAt[ElfIndex]]) % State->ScoreCount;
+    }
+    return(AddedCount);
+}
+
+internal void
+SolvePart1(char *Input)
+{
+    state State = CreateState();
+    u32 PrefixCount = ParseU32(Input);
+    u32 TargetCount = 10;
+    PrintState(&State);
+    while(State.ScoreCount < (PrefixCount + TargetCount))
+    {
+        AddRecipes(&State);
+        PrintState(State);
     }
     for(u32 ScoreIndex = PrefixCount;
-        ScoreIndex < (PrefixCount + TARGET_COUNT);
+        ScoreIndex < (PrefixCount + TargetCount);
         ++ScoreIndex)
     {
-        printf("%u", Scores[ScoreIndex]);
+        printf("%u", State.Scores[ScoreIndex]);
     }
     printf("\n");
-    free(Scores);
+    FreeState(&State);
 }
 
 internal void
 SolvePart2(char *Input)
 {
+    state State = CreateState();
     char *OnePastLastDigit = Input;
     while(IsDigit(*OnePastLastDigit))
     {
@@ -109,57 +139,19 @@ SolvePart2(char *Input)
         SearchedSequence[DigitIndex] = Input[DigitIndex] - '0';
     }
 
-    u32 MaxScoreCount = 2;
-    u8 *Scores = (u8 *)malloc(MaxScoreCount * sizeof(u8));
-    u8 InitialScores[ELF_COUNT] = {3, 7};
-    for(u32 ScoreIndex = 0;
-        ScoreIndex < ELF_COUNT;
-        ++ScoreIndex)
-    {
-        Scores[ScoreIndex] = InitialScores[ScoreIndex];
-    }
-    u32 ScoreCount = ELF_COUNT;
-    u32 ScoreAt[ELF_COUNT];
-    for(u32 ElfIndex = 0;
-        ElfIndex < ELF_COUNT;
-        ++ElfIndex)
-    {
-        ScoreAt[ElfIndex] = ElfIndex;
-    }
-    PrintScores(ScoreCount, Scores, ScoreAt);
+    PrintState(&State);
     u32 MatchedPrefixCount = 0;
-    u32 MatchedPrefixStart = ScoreCount;
+    u32 MatchedPrefixStart = State.ScoreCount;
+
     while(MatchedPrefixCount < SearchedSequenceCount)
     {
-        u8 Sum = 0;
-        for(u32 ElfIndex = 0;
-            ElfIndex < ELF_COUNT;
-            ++ElfIndex)
-        {
-            Sum += Scores[ScoreAt[ElfIndex]];
-        }
-        if(MaxScoreCount < (ScoreCount + 2))
-        {
-            MaxScoreCount *= 2;
-            Scores = (u8 *)realloc(Scores, MaxScoreCount * sizeof(u8));
-        }
-        s32 AddedCount;
-        if(Sum < 10)
-        {
-            Scores[ScoreCount++] = Sum;
-            AddedCount = 1;
-        }
-        else
-        {
-            Scores[ScoreCount++] = Sum / 10;
-            Scores[ScoreCount++] = Sum % 10;
-            AddedCount = 2;
-        }
+        s32 AddedCount = AddRecipes(&State);
+        PrintState(State);
         for(s32 Offset = -AddedCount;
             (Offset < 0) && (MatchedPrefixCount < SearchedSequenceCount);
             )
         {
-            if(Scores[ScoreCount + Offset] == SearchedSequence[MatchedPrefixCount])
+            if(State.Scores[State.ScoreCount + Offset] == SearchedSequence[MatchedPrefixCount])
             {
                 ++MatchedPrefixCount;
                 ++Offset;
@@ -174,20 +166,13 @@ SolvePart2(char *Input)
                 {
                     MatchedPrefixCount = 0;
                 }
-                MatchedPrefixStart = ScoreCount + Offset;
+                MatchedPrefixStart = State.ScoreCount + Offset;
             }
         }
-        for(u32 ElfIndex = 0;
-            ElfIndex < ELF_COUNT;
-            ++ElfIndex)
-        {
-            ScoreAt[ElfIndex] = (ScoreAt[ElfIndex] + 1 + Scores[ScoreAt[ElfIndex]]) % ScoreCount;
-        }
-        PrintScores(ScoreCount, Scores, ScoreAt);
     }
     printf("%u\n", MatchedPrefixStart);
 
-    free(Scores);
+    FreeState(&State);
     free(SearchedSequence);
 }
 
