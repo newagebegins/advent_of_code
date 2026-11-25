@@ -20,8 +20,9 @@ operator+(v2i A, v2i B)
 
 enum unit_type
 {
-    Unit_Elf = 0,
-    Unit_Goblin = 1,
+    Unit_Elf,
+    Unit_Goblin,
+    Unit_Count,
 };
 
 struct unit
@@ -45,15 +46,22 @@ struct map
     s8 *Data;
 };
 
-struct state
+struct units
 {
-    map Map;
-    s32 UnitCount;
-    unit *Units;
+    s32 Count;
+    unit *Data;
 };
 
-#define ATTACK_POWER 3
-#define MAX_HP 200
+struct attack_powers
+{
+    s32 Data[Unit_Count];
+};
+
+struct parsed_input
+{
+    map Map;
+    units Units;
+};
 
 struct p_queue
 {
