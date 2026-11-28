@@ -38,6 +38,9 @@ struct parsed_input
 {
     u32 SampleCount;
     sample *Samples;
+
+    u32 InstructionCount;
+    tuple *Instructions;
 };
 
 #endif

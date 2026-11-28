@@ -218,7 +218,156 @@ ParseInput(char *Input)
         SkipWhitespace(&Parser);
     }
 
+    Result.InstructionCount = CountLines(Parser.At);
+    Result.Instructions = (tuple *)malloc(Result.InstructionCount * sizeof(tuple));
+
+    for(u32 InstructionIndex = 0;
+        InstructionIndex < Result.InstructionCount;
+        ++InstructionIndex)
+    {
+        Result.Instructions[InstructionIndex] = ParseInstruction(&Parser);
+        SkipWhitespace(&Parser);
+    }
+
     return(Result);
+}
+
+internal void
+SolvePart1(parsed_input Parsed)
+{
+    u32 MatchedSampleCount = 0;
+
+    for(u32 SampleIndex = 0;
+        SampleIndex < Parsed.SampleCount;
+        ++SampleIndex)
+    {
+        sample *Sample = Parsed.Samples + SampleIndex;
+        u32 MatchedInstructionCount = 0;
+
+        for(u32 Type = Instruction_None + 1;
+            Type < Instruction_Count;
+            ++Type)
+        {
+            tuple NewRegisters = ExecuteInstruction(Sample->Registers[0],
+                                                    (instruction_type)Type,
+                                                    Sample->Instruction.E[1],
+                                                    Sample->Instruction.E[2],
+                                                    Sample->Instruction.E[3]);
+            if(TupleEquals(NewRegisters, Sample->Registers[1]))
+            {
+                ++MatchedInstructionCount;
+            }
+        }
+
+        if(MatchedInstructionCount >= 3)
+        {
+            ++MatchedSampleCount;
+        }
+    }
+
+    printf("%u\n", MatchedSampleCount);
+}
+
+internal void
+SolvePart2(parsed_input Parsed)
+{
+    u32 SampleCount = Parsed.SampleCount;
+    sample *Samples = (sample *)malloc(SampleCount * sizeof(sample));
+    for(u32 SampleIndex = 0;
+        SampleIndex < SampleCount;
+        ++SampleIndex)
+    {
+        Samples[SampleIndex] = Parsed.Samples[SampleIndex];
+    }
+
+    instruction_type OpcodeToInstruction[Instruction_Count - 1] = {};
+
+    u32 UnmatchedInstructionCount = Instruction_Count - 1;
+    instruction_type UnmatchedInstructions[Instruction_Count - 1];
+    for(u32 Type = Instruction_None + 1;
+        Type < Instruction_Count;
+        ++Type)
+    {
+        UnmatchedInstructions[Type - 1] = (instruction_type)Type;
+    }
+
+    while(UnmatchedInstructionCount != 0)
+    {
+        u32 MatchedInstructionIndex = 0;
+        u32 MatchedOpcode = 0;
+
+        for(u32 SampleIndex = 0;
+            SampleIndex < SampleCount;
+            ++SampleIndex)
+        {
+            sample *Sample = Samples + SampleIndex;
+            u32 MatchedInstructionCount = 0;
+
+            for(u32 UnmatchedIndex = 0;
+                UnmatchedIndex < UnmatchedInstructionCount;
+                ++UnmatchedIndex)
+            {
+                instruction_type Type = (instruction_type)UnmatchedInstructions[UnmatchedIndex];
+                tuple NewRegisters = ExecuteInstruction(Sample->Registers[0],
+                                                        (instruction_type)Type,
+                                                        Sample->Instruction.E[1],
+                                                        Sample->Instruction.E[2],
+                                                        Sample->Instruction.E[3]);
+                if(TupleEquals(NewRegisters, Sample->Registers[1]))
+                {
+                    ++MatchedInstructionCount;
+                    MatchedInstructionIndex = UnmatchedIndex;
+                }
+            }
+
+            Assert(MatchedInstructionCount >= 1);
+            if(MatchedInstructionCount == 1)
+            {
+                MatchedOpcode = Sample->Instruction.E[0];
+                break;
+            }
+        }
+
+        Assert(OpcodeToInstruction[MatchedOpcode] == Instruction_None);
+        OpcodeToInstruction[MatchedOpcode] = UnmatchedInstructions[MatchedInstructionIndex];
+
+        // NOTE(slava): Remove matched instruction
+        UnmatchedInstructions[MatchedInstructionIndex] = UnmatchedInstructions[--UnmatchedInstructionCount];
+
+        // NOTE(slava): Remove matched samples
+        for(u32 SampleIndex = 0;
+            SampleIndex < SampleCount;
+            )
+        {
+            sample *Sample = Samples + SampleIndex;
+            if(Sample->Instruction.E[0] == MatchedOpcode)
+            {
+                Samples[SampleIndex] = Samples[--SampleCount];
+            }
+            else
+            {
+                ++SampleIndex;
+            }
+        }
+    }
+
+    tuple Registers = {};
+    for(u32 InstructionIndex = 0;
+        InstructionIndex < Parsed.InstructionCount;
+        ++InstructionIndex)
+    {
+        tuple Instruction = Parsed.Instructions[InstructionIndex];
+        instruction_type Type = OpcodeToInstruction[Instruction.E[0]];
+        Registers = ExecuteInstruction(Registers,
+                                       Type,
+                                       Instruction.E[1],
+                                       Instruction.E[2],
+                                       Instruction.E[3]);
+    }
+
+    printf("%u\n", Registers.E[0]);
+
+    free(Samples);
 }
 
 int
@@ -229,37 +378,8 @@ main(int ArgCount, char **Args)
     if(Input)
     {
         parsed_input Parsed = ParseInput(Input);
-        u32 MatchedSampleCount = 0;
-
-        for(u32 SampleIndex = 0;
-            SampleIndex < Parsed.SampleCount;
-            ++SampleIndex)
-        {
-            sample *Sample = Parsed.Samples + SampleIndex;
-            u32 MatchedInstructionCount = 0;
-
-            for(u32 Type = Instruction_None + 1;
-                Type < Instruction_Count;
-                ++Type)
-            {
-                tuple NewRegisters = ExecuteInstruction(Sample->Registers[0],
-                                                        (instruction_type)Type,
-                                                        Sample->Instruction.E[1],
-                                                        Sample->Instruction.E[2],
-                                                        Sample->Instruction.E[3]);
-                if(TupleEquals(NewRegisters, Sample->Registers[1]))
-                {
-                    ++MatchedInstructionCount;
-                }
-            }
-
-            if(MatchedInstructionCount >= 3)
-            {
-                ++MatchedSampleCount;
-            }
-        }
-
-        printf("%u\n", MatchedSampleCount);
+        SolvePart1(Parsed);
+        SolvePart2(Parsed);
     }
     else
     {
