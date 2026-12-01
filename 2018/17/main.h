@@ -1,7 +1,7 @@
 #if !defined(MAIN_H)
 #define MAIN_H
 
-#define DEBUG_OUTPUT 1
+#define DEBUG_OUTPUT 0
 
 struct v2i
 {

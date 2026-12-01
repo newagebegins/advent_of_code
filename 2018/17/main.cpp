@@ -93,7 +93,7 @@ PrintMap(map Map)
 #endif
 
 internal void
-SolvePart1(map Map, s32 SpringX)
+Solve(map Map, s32 SpringX)
 {
     v2i Junctions[32];
     u32 JunctionCount = 0;
@@ -188,6 +188,7 @@ SolvePart1(map Map, s32 SpringX)
     }
 
     u32 WaterCount = 0;
+    u32 RestCount = 0;
     for(s32 Y = 0;
         Y < Map.Height;
         ++Y)
@@ -200,6 +201,10 @@ SolvePart1(map Map, s32 SpringX)
             if((Cell == Cell_WaterPath) || (Cell == Cell_WaterRest))
             {
                 ++WaterCount;
+                if(Cell == Cell_WaterRest)
+                {
+                    ++RestCount;
+                }
             }
         }
     }
@@ -207,6 +212,7 @@ SolvePart1(map Map, s32 SpringX)
     PrintMap(Map);
 
     printf("%u\n", WaterCount);
+    printf("%u\n", RestCount);
 }
 
 internal span
@@ -340,7 +346,7 @@ main(int ArgCount, char **Args)
     if(Input)
     {
         parsed_input Parsed = ParseInput(Input);
-        SolvePart1(Parsed.Map, Parsed.SpringX);
+        Solve(Parsed.Map, Parsed.SpringX);
     }
     else
     {
