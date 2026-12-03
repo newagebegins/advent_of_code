@@ -133,7 +133,199 @@ ParseInput(char *Input)
     }
 
     return(Result);
-};
+}
+
+internal void
+PrintMap(u32 MapWidth, u32 MapHeight, u8 *Map)
+{
+    for(u32 Y = 1;
+        (Y + 1) < MapHeight;
+        ++Y)
+    {
+        for(u32 X = 1;
+            (X + 1) < MapWidth;
+            ++X)
+        {
+            u8 Cell = Map[Y*MapWidth + X];
+            char Char = '.';
+            switch(Cell)
+            {
+                case Cell_Open:
+                {
+                    // NOTE(slava): Nothing to do
+                } break;
+
+                case Cell_Trees:
+                {
+                    Char = '|';
+                } break;
+
+                case Cell_Lumberyard:
+                {
+                    Char = '#';
+                } break;
+
+                InvalidDefaultCase;
+            }
+            printf("%c", Char);
+        }
+        printf("\n");
+    }
+    printf("\n");
+}
+
+internal u32
+CalculateTotalResourceValue(u32 CellCount, u8 *Map)
+{
+    u32 TreeCount = 0;
+    u32 LumberyardCount = 0;
+    for(u32 Index = 0;
+        Index < CellCount;
+        ++Index)
+    {
+        u8 Cell = Map[Index];
+        if(Cell == Cell_Trees)
+        {
+            ++TreeCount;
+        }
+        else if(Cell == Cell_Lumberyard)
+        {
+            ++LumberyardCount;
+        }
+    }
+    u32 Result = TreeCount * LumberyardCount;
+    return(Result);
+}
+
+internal void
+Simulate(parsed_input Parsed, u64 MinuteCount)
+{
+    u32 CellCount = Parsed.MapWidth * Parsed.MapHeight;
+
+    u32 MapSize = CellCount * sizeof(u8);
+    u8 *Map = (u8 *)malloc(MapSize);
+    u8 *TempMap = (u8 *)calloc(CellCount, sizeof(u8));
+
+    u32 SavedMapSize = sizeof(map_stats) + MapSize;
+    u32 SavedMapCapacity = 16;
+    u8 *SavedMaps = (u8 *)malloc(SavedMapCapacity * SavedMapSize);
+
+    for(u32 Index = 0;
+        Index < CellCount;
+        ++Index)
+    {
+        Map[Index] = Parsed.Map[Index];
+    }
+
+    u32 MinutesPassed = 0;
+    u32 Period = 0;
+    u32 PeriodStartMapIndex = 0;
+
+    for(;
+        MinutesPassed < MinuteCount;
+        ++MinutesPassed)
+    {
+#if DEBUG_OUTPUT
+        printf("After %u minutes\n", MinutesPassed);
+        PrintMap(Parsed.MapWidth, Parsed.MapHeight, Map);
+#endif
+        if(MinutesPassed == SavedMapCapacity)
+        {
+            SavedMapCapacity *= 2;
+            SavedMaps = (u8 *)realloc(SavedMaps, SavedMapCapacity * SavedMapSize);
+        }
+        map_stats *NewStats = (map_stats *)(SavedMaps + MinutesPassed * SavedMapSize);
+        *NewStats = {};
+        u8 *NewSavedMapCells = (u8 *)(NewStats + 1);
+        for(u32 CellIndex = 0;
+            CellIndex < CellCount;
+            ++CellIndex)
+        {
+            u8 Cell = Map[CellIndex];
+            if(Cell == Cell_Trees)
+            {
+                ++NewStats->TreeCount;
+            }
+            else if(Cell == Cell_Lumberyard)
+            {
+                ++NewStats->LumberyardCount;
+            }
+            NewSavedMapCells[CellIndex] = Cell;
+        }
+
+        if(MinutesPassed != 0)
+        {
+            for(u32 SavedMapIndex = 0;
+                SavedMapIndex < (MinutesPassed - 1);
+                ++SavedMapIndex)
+            {
+                map_stats *Stats = (map_stats *)(SavedMaps + SavedMapIndex * SavedMapSize);
+                u8 *SavedMapCells = (u8 *)(Stats + 1);
+                if((Stats->TreeCount == NewStats->TreeCount) &&
+                   (Stats->LumberyardCount == NewStats->LumberyardCount))
+                {
+                    b32 Match = true;
+                    for(u32 CellIndex = 0;
+                        CellIndex < CellCount;
+                        ++CellIndex)
+                    {
+                        if(SavedMapCells[CellIndex] != NewSavedMapCells[CellIndex])
+                        {
+                            Match = false;
+                            break;
+                        }
+                    }
+                    if(Match)
+                    {
+                        Period = MinutesPassed - SavedMapIndex;
+                        PeriodStartMapIndex = SavedMapIndex;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if(Period)
+        {
+            break;
+        }
+
+        SimulateOneMinute(Parsed.MapWidth, Parsed.MapHeight, Map, TempMap);
+
+        u8 *Swap = Map;
+        Map = TempMap;
+        TempMap = Swap;
+    }
+
+    u32 TotalResourceValue = 0;
+
+    u8 *EndMap;
+    if(Period)
+    {
+        u64 TotalMinutesLeft = MinuteCount - MinutesPassed;
+        u64 RepetitionCount = TotalMinutesLeft / Period;
+        u64 TotalRepetitionMinutes = RepetitionCount * Period;
+        u64 RemainderMinutes = TotalMinutesLeft - TotalRepetitionMinutes;
+        map_stats *EndStats = (map_stats *)(SavedMaps + (PeriodStartMapIndex + RemainderMinutes) * SavedMapSize);
+        EndMap = (u8 *)(EndStats + 1);
+        TotalResourceValue = EndStats->TreeCount * EndStats->LumberyardCount;
+    }
+    else
+    {
+        EndMap = Map;
+        TotalResourceValue = CalculateTotalResourceValue(CellCount, Map);
+    }
+
+#if DEBUG_OUTPUT
+    PrintMap(Parsed.MapWidth, Parsed.MapHeight, EndMap);
+#endif
+
+    printf("%u\n", TotalResourceValue);
+
+    free(SavedMaps);
+    free(Map);
+    free(TempMap);
+}
 
 int
 main(int ArgCount, char **Args)
@@ -143,40 +335,8 @@ main(int ArgCount, char **Args)
     if(Input)
     {
         parsed_input Parsed = ParseInput(Input);
-        u32 CellCount = Parsed.MapWidth * Parsed.MapHeight;
-
-        u8 *Map = Parsed.Map;
-        u8 *TempMap = (u8 *)calloc(CellCount, sizeof(u8));
-
-        for(u32 Minute = 0;
-            Minute < 10;
-            ++Minute)
-        {
-            SimulateOneMinute(Parsed.MapWidth, Parsed.MapHeight, Map, TempMap);
-
-            u8 *Swap = Map;
-            Map = TempMap;
-            TempMap = Swap;
-        }
-
-        u32 TreeCount = 0;
-        u32 LumberyardCount = 0;
-        for(u32 Index = 0;
-            Index < CellCount;
-            ++Index)
-        {
-            u8 Cell = Map[Index];
-            if(Cell == Cell_Trees)
-            {
-                ++TreeCount;
-            }
-            else if(Cell == Cell_Lumberyard)
-            {
-                ++LumberyardCount;
-            }
-        }
-        u32 TotalResourceValue = TreeCount * LumberyardCount;
-        printf("%u\n", TotalResourceValue);
+        Simulate(Parsed, 10);
+        Simulate(Parsed, 1000000000);
     }
     else
     {
