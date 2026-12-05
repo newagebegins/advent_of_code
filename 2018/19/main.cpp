@@ -220,6 +220,86 @@ ParseInput(char *Input)
     return(Result);
 }
 
+inline void
+PrintRegisters(u32 RegisterCount, u32 *Registers)
+{
+    printf("[");
+    for(u32 RegisterIndex = 0;
+        RegisterIndex < RegisterCount;
+        ++RegisterIndex)
+    {
+        if(RegisterIndex)
+        {
+            printf(", ");
+        }
+        printf("%u", Registers[RegisterIndex]);
+    }
+    printf("]");
+}
+
+internal void
+Solve(parsed_input Parsed, u32 Reg0Init)
+{
+    u32 IP = 0;
+    u32 Registers[6] = {};
+    Registers[0] = Reg0Init;
+
+    u32 DivisorRegIndex = 0;
+
+    for(u32 InstIndex = 0;
+        InstIndex < Parsed.InstructionCount;
+        ++InstIndex)
+    {
+        instruction Inst = Parsed.Instructions[InstIndex];
+        if((Inst.Type == Instruction_addr) &&
+           (Inst.OutputRegisterIndex == 0))
+        {
+            DivisorRegIndex = ((Inst.InputA == 0) ? Inst.InputB : Inst.InputA);
+            break;
+        }
+    }
+
+    while(IP < Parsed.InstructionCount)
+    {
+        Registers[Parsed.IPRegisterIndex] = IP;
+        instruction Inst = Parsed.Instructions[IP];
+
+#if DEBUG_OUTPUT
+        printf("ip=%u ", IP);
+        PrintRegisters(ArrayCount(Registers), Registers);
+        printf(" ");
+        printf("%s %u %u %u", InstructionTypeStrings[Inst.Type], Inst.InputA, Inst.InputB, Inst.OutputRegisterIndex);
+        printf(" ");
+#endif
+
+        if(Inst.Type == Instruction_eqrr)
+        {
+            u32 ConditionRegIndex = Inst.OutputRegisterIndex;
+            u32 BigNumberRegIndex = ((Inst.InputA == ConditionRegIndex) ? Inst.InputB : Inst.InputA);
+            Assert(IP != 0);
+            instruction MulInst = Parsed.Instructions[IP - 1];
+            Assert(MulInst.Type == Instruction_mulr);
+            Assert(MulInst.OutputRegisterIndex == ConditionRegIndex);
+            u32 OtherDivisorRegIndex = ((MulInst.InputA == DivisorRegIndex) ? MulInst.InputB : MulInst.InputA);
+            Registers[ConditionRegIndex] = ((Registers[BigNumberRegIndex] % Registers[DivisorRegIndex]) == 0);
+            Registers[OtherDivisorRegIndex] = Registers[BigNumberRegIndex];
+        }
+        else
+        {
+            ExecuteInstruction(Registers, Inst);
+        }
+
+#if DEBUG_OUTPUT
+        PrintRegisters(ArrayCount(Registers), Registers);
+        printf("\n");
+#endif
+
+        IP = Registers[Parsed.IPRegisterIndex];
+        ++IP;
+    }
+    printf("%u\n", Registers[0]);
+}
+
 int
 main(int ArgCount, char **Args)
 {
@@ -228,16 +308,8 @@ main(int ArgCount, char **Args)
     if(Input)
     {
         parsed_input Parsed = ParseInput(Input);
-        u32 IP = 0;
-        u32 Registers[6] = {};
-        while(IP < Parsed.InstructionCount)
-        {
-            Registers[Parsed.IPRegisterIndex] = IP;
-            ExecuteInstruction(Registers, Parsed.Instructions[IP]);
-            IP = Registers[Parsed.IPRegisterIndex];
-            ++IP;
-        }
-        printf("%u\n", Registers[0]);
+        Solve(Parsed, 0);
+        Solve(Parsed, 1);
     }
     else
     {

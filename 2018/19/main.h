@@ -1,6 +1,8 @@
 #if !defined(MAIN_H)
 #define MAIN_H
 
+#define DEBUG_OUTPUT 0
+
 enum instruction_type
 {
     Instruction_None,
@@ -21,6 +23,27 @@ enum instruction_type
     Instruction_eqri,
     Instruction_eqrr,
     Instruction_Count,
+};
+
+global_variable char *InstructionTypeStrings[Instruction_Count] =
+{
+    "(none)",
+    "addr",
+    "addi",
+    "mulr",
+    "muli",
+    "banr",
+    "bani",
+    "borr",
+    "bori",
+    "setr",
+    "seti",
+    "gtir",
+    "gtri",
+    "gtrr",
+    "eqir",
+    "eqri",
+    "eqrr",
 };
 
 struct instruction
