@@ -581,6 +581,7 @@ main(int ArgCount, char **Args)
         FindDistancesToRooms(&Arena, DistanceStorage, DoorStorage);
 
         u32 MaxDistance = 0;
+        u32 FarRoomCount = 0;
         for(u32 HashIndex = 0;
             HashIndex < ArrayCount(DistanceStorage->Distances);
             ++HashIndex)
@@ -593,10 +594,15 @@ main(int ArgCount, char **Args)
                 {
                     MaxDistance = Dist->Distance;
                 }
+                if(Dist->Distance >= 1000)
+                {
+                    ++FarRoomCount;
+                }
             }
         }
 
         printf("%u\n", MaxDistance);
+        printf("%u\n", FarRoomCount);
     }
     else
     {
