@@ -17,4 +17,22 @@ enum region_type
     Region_Narrow,
 };
 
+global_variable char RegionChars[] = { '.', '=', '|' };
+
+enum tool
+{
+    Tool_Neither,
+    Tool_Torch,
+    Tool_ClimbingGear,
+    Tool_Count,
+};
+
+struct snapshot
+{
+    u32 X;
+    u32 Y;
+    u32 TimePassed;
+    tool EquippedTool;
+};
+
 #endif

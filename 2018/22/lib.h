@@ -34,6 +34,20 @@ typedef uintptr_t umm;
 #define Megabytes(N) Kilobytes(N)*1024
 #define Gigabytes(N) Megabytes(N)*1024
 
+#define ZeroStruct(S) ZeroSize(sizeof(S), &(S))
+
+inline void
+ZeroSize(memory_index Size, void *BaseInit)
+{
+    u8 *Base = (u8 *)BaseInit;
+    for(memory_index Index = 0;
+        Index < Size;
+        ++Index)
+    {
+        Base[Index] = 0;
+    }
+}
+
 //
 //
 //
@@ -61,15 +75,19 @@ InitializeArena(memory_arena *Arena, memory_index Size, void *Base)
     Arena->TempCount = 0;
 }
 
-#define PushArray(Arena, Count, type) (type *)PushSize_(Arena, Count*sizeof(type))
-#define PushStruct(Arena, type) (type *)PushSize_(Arena, sizeof(type))
+#define PushArray(Arena, Count, type, ...) (type *)PushSize_(Arena, Count*sizeof(type), __VA_ARGS__)
+#define PushStruct(Arena, type, ...) (type *)PushSize_(Arena, sizeof(type), __VA_ARGS__)
 
 inline void *
-PushSize_(memory_arena *Arena, memory_index Size)
+PushSize_(memory_arena *Arena, memory_index Size, b32 ClearToZero = false)
 {
     Assert((Arena->Used + Size) <= Arena->Size);
     void *Result = (u8 *)Arena->Base + Arena->Used;
     Arena->Used += Size;
+    if(ClearToZero)
+    {
+        ZeroSize(Size, Result);
+    }
     return(Result);
 }
 
@@ -99,20 +117,6 @@ CheckArena(memory_arena *Arena)
 //
 //
 //
-
-#define ZeroStruct(S) ZeroSize(sizeof(S), &(S))
-
-inline void
-ZeroSize(memory_index Size, void *BaseInit)
-{
-    u8 *Base = (u8 *)BaseInit;
-    for(memory_index Index = 0;
-        Index < Size;
-        ++Index)
-    {
-        Base[Index] = 0;
-    }
-}
 
 struct str
 {

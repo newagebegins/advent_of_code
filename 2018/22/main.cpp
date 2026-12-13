@@ -1,4 +1,5 @@
 #include "lib.h"
+#include "queue.h"
 #include "main.h"
 
 internal parsed_input
@@ -18,6 +19,24 @@ ParseInput(char *Input)
     return(Result);
 }
 
+internal void
+PrintMap(u32 MapWidth, u8 *RegionTypes, u32 TargetX, u32 TargetY)
+{
+    for(u32 Y = 0;
+        Y <= TargetY;
+        ++Y)
+    {
+        for(u32 X = 0;
+            X <= TargetX;
+            ++X)
+        {
+            region_type Type = (region_type)RegionTypes[Y*MapWidth + X];
+            printf("%c", RegionChars[Type]);
+        }
+        printf("\n");
+    }
+}
+
 int
 main(int ArgCount, char **Args)
 {
@@ -25,25 +44,32 @@ main(int ArgCount, char **Args)
     char *Input = ReadEntireFileAndNullTerminate(InputFileName);
     if(Input)
     {
+        memory_arena Arena;
+        memory_index ArenaSize = Megabytes(512);
+        void *ArenaBase = malloc(ArenaSize);
+        InitializeArena(&Arena, ArenaSize, ArenaBase);
+
         parsed_input Parsed = ParseInput(Input);
 
-        u32 MapWidth = Parsed.TargetX + 1;
-        u32 MapHeight = Parsed.TargetY + 1;
+        Assert(Parsed.TargetX <= Parsed.TargetY);
+        u32 MapWidth = (Parsed.TargetY + 1)*2;
+        u32 MapHeight = (Parsed.TargetY + 1)*2;
+        u32 MapArea = MapWidth * MapHeight;
         u32 Modulus = 20183;
 
-        u32 *GeologicIndex = (u32 *)malloc(MapWidth * MapHeight * sizeof(u32));
-        GeologicIndex[0] = 0;
+        u32 *GeologicIndices = PushArray(&Arena, MapArea, u32);
+        GeologicIndices[0] = 0;
         for(u32 X = 1;
             X < MapWidth;
             ++X)
         {
-            GeologicIndex[X] = X*16807;
+            GeologicIndices[X] = X*16807;
         }
         for(u32 Y = 1;
             Y < MapHeight;
             ++Y)
         {
-            GeologicIndex[Y*MapWidth] = Y*48271;
+            GeologicIndices[Y*MapWidth] = Y*48271;
         }
         for(u32 Y = 1;
             Y < MapHeight;
@@ -53,16 +79,15 @@ main(int ArgCount, char **Args)
                 X < MapWidth;
                 ++X)
             {
-                u32 LeftErosionLevel = (GeologicIndex[Y*MapWidth + (X-1)] + Parsed.Depth) % Modulus;
-                u32 TopErosionLevel = (GeologicIndex[(Y-1)*MapWidth + X] + Parsed.Depth) % Modulus;
-                Assert(LeftErosionLevel <= UINT_MAX/TopErosionLevel);
+                u32 LeftErosionLevel = (GeologicIndices[Y*MapWidth + (X-1)] + Parsed.Depth) % Modulus;
+                u32 TopErosionLevel = (GeologicIndices[(Y-1)*MapWidth + X] + Parsed.Depth) % Modulus;
                 u32 GI = LeftErosionLevel * TopErosionLevel;
-                GeologicIndex[Y*MapWidth + X] = GI;
+                GeologicIndices[Y*MapWidth + X] = GI;
             }
         }
-        GeologicIndex[Parsed.TargetY*MapWidth + Parsed.TargetX] = 0;
+        GeologicIndices[Parsed.TargetY*MapWidth + Parsed.TargetX] = 0;
 
-        u32 RiskLevel = 0;
+        u8 *RegionTypes = PushArray(&Arena, MapArea, u8);
         for(u32 Y = 0;
             Y < MapHeight;
             ++Y)
@@ -71,26 +96,137 @@ main(int ArgCount, char **Args)
                 X < MapWidth;
                 ++X)
             {
-                u32 ErosionLevel = (GeologicIndex[Y*MapWidth + X] + Parsed.Depth) % Modulus;
-                region_type Type = (region_type)(ErosionLevel % 3);
-                RiskLevel += Type;
-#if DEBUG_OUTPUT
-                switch(Type)
-                {
-                    case Region_Rocky: { printf("."); break; }
-                    case Region_Wet: { printf("="); break; }
-                    case Region_Narrow: { printf("|"); break; }
-                    InvalidDefaultCase;
-                }
-#endif
+                u32 ErosionLevel = (GeologicIndices[Y*MapWidth + X] + Parsed.Depth) % Modulus;
+                RegionTypes[Y*MapWidth + X] = ErosionLevel % 3;
             }
-#if DEBUG_OUTPUT
-            printf("\n");
-#endif
+        }
+
+        //PrintMap(MapWidth, RegionTypes, Parsed.TargetX, Parsed.TargetY);
+
+        u32 RiskLevel = 0;
+        for(u32 Y = 0;
+            Y <= Parsed.TargetY;
+            ++Y)
+        {
+            for(u32 X = 0;
+                X <= Parsed.TargetX;
+                ++X)
+            {
+                region_type Type = (region_type)RegionTypes[Y*MapWidth + X];
+                RiskLevel += Type;
+            }
         }
         printf("%u\n", RiskLevel);
 
-        free(GeologicIndex);
+        s32 Directions[4][2] =
+        {
+            {1,0},
+            {0,-1},
+            {-1,0},
+            {0,1},
+        };
+
+        tool ValidToolsByRegion[][2] =
+        {
+            {Tool_Torch, Tool_ClimbingGear},
+            {Tool_Neither, Tool_ClimbingGear},
+            {Tool_Neither, Tool_Torch},
+        };
+
+        u32 *Times[Tool_Count];
+        for(u32 ToolIndex = 0;
+            ToolIndex < ArrayCount(Times);
+            ++ToolIndex)
+        {
+            Times[ToolIndex] = PushArray(&Arena, MapArea, u32);
+            for(u32 MapOffset = 0;
+                MapOffset < MapArea;
+                ++MapOffset)
+            {
+                Times[ToolIndex][MapOffset] = UINT_MAX;
+            }
+        }
+        Times[Tool_Torch][0] = 0;
+
+        queue SnapshotQueue = CreateQueue(&Arena, 1048576, sizeof(snapshot));
+        snapshot StartSnapshot = {0, 0, 0, Tool_Torch};
+        Enqueue(&SnapshotQueue, &StartSnapshot);
+
+        u32 TargetMapOffset = Parsed.TargetY*MapWidth + Parsed.TargetX;
+        u32 TargetTimePassed = UINT_MAX;
+        u32 MoveDuration = 1;
+        u32 ToolSwitchDuration = 7;
+
+        while(!IsEmpty(&SnapshotQueue))
+        {
+            snapshot Snapshot;
+            Dequeue(&SnapshotQueue, &Snapshot);
+
+            u32 CurrentMapOffset = Snapshot.Y*MapWidth + Snapshot.X;
+            region_type CurrentRegion = (region_type)RegionTypes[CurrentMapOffset];
+
+            for(u32 DirectionIndex = 0;
+                DirectionIndex < ArrayCount(Directions);
+                ++DirectionIndex)
+            {
+                s32 NewX = Snapshot.X + Directions[DirectionIndex][0];
+                s32 NewY = Snapshot.Y + Directions[DirectionIndex][1];
+                if((NewX >= 0) && (NewY >= 0))
+                {
+                    Assert((u32)NewX < MapWidth);
+                    Assert((u32)NewY < MapHeight);
+                    u32 NewMapOffset = NewY*MapWidth + NewX;
+                    region_type NewRegion = (region_type)RegionTypes[NewMapOffset];
+                    for(u32 NewToolIndex = 0;
+                        NewToolIndex < ArrayCount(ValidToolsByRegion[0]);
+                        ++NewToolIndex)
+                    {
+                        tool NewTool = ValidToolsByRegion[NewRegion][NewToolIndex];
+                        u32 NewTimePassed = Snapshot.TimePassed + MoveDuration;
+                        b32 IsValidMove = true;
+                        if(NewTool != Snapshot.EquippedTool)
+                        {
+                            NewTimePassed += ToolSwitchDuration;
+                            IsValidMove = false;
+                            for(u32 ToolIndex = 0;
+                                ToolIndex < ArrayCount(ValidToolsByRegion[0]);
+                                ++ToolIndex)
+                            {
+                                if(ValidToolsByRegion[CurrentRegion][ToolIndex] == NewTool)
+                                {
+                                    IsValidMove = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if(IsValidMove &&
+                           (NewTimePassed < Times[NewTool][NewMapOffset]) &&
+                           (NewTimePassed < TargetTimePassed))
+                        {
+                            if(NewMapOffset == TargetMapOffset)
+                            {
+                                if(NewTool != Tool_Torch)
+                                {
+                                    NewTimePassed += ToolSwitchDuration;
+                                }
+                                if(NewTimePassed < TargetTimePassed)
+                                {
+                                    TargetTimePassed = NewTimePassed;
+                                }
+                            }
+                            else
+                            {
+                                snapshot NewSnapshot = {(u32)NewX, (u32)NewY, NewTimePassed, NewTool};
+                                Enqueue(&SnapshotQueue, &NewSnapshot);
+                            }
+                            Times[NewTool][NewMapOffset] = NewTimePassed;
+                        }
+                    }
+                }
+            }
+        }
+
+        printf("%u\n", TargetTimePassed);
     }
     else
     {
