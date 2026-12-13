@@ -177,50 +177,56 @@ main(int ArgCount, char **Args)
                     Assert((u32)NewY < MapHeight);
                     u32 NewMapOffset = NewY*MapWidth + NewX;
                     region_type NewRegion = (region_type)RegionTypes[NewMapOffset];
-                    for(u32 NewToolIndex = 0;
-                        NewToolIndex < ArrayCount(ValidToolsByRegion[0]);
-                        ++NewToolIndex)
+
+                    b32 CanMoveWithEquippedTool = false;
+                    for(u32 ToolIndex = 0;
+                        ToolIndex < ArrayCount(ValidToolsByRegion[0]);
+                        ++ToolIndex)
                     {
-                        tool NewTool = ValidToolsByRegion[NewRegion][NewToolIndex];
-                        u32 NewTimePassed = Snapshot.TimePassed + MoveDuration;
-                        b32 IsValidMove = true;
-                        if(NewTool != Snapshot.EquippedTool)
+                        if(ValidToolsByRegion[NewRegion][ToolIndex] == Snapshot.EquippedTool)
                         {
-                            NewTimePassed += ToolSwitchDuration;
-                            IsValidMove = false;
-                            for(u32 ToolIndex = 0;
-                                ToolIndex < ArrayCount(ValidToolsByRegion[0]);
-                                ++ToolIndex)
+                            CanMoveWithEquippedTool = true;
+                            break;
+                        }
+                    }
+
+                    u32 NewTimePassed = Snapshot.TimePassed + MoveDuration;
+                    tool NewTool = Snapshot.EquippedTool;
+                    if(!CanMoveWithEquippedTool)
+                    {
+                        NewTimePassed += ToolSwitchDuration;
+                        for(u32 ToolIndex = 0;
+                            ToolIndex < ArrayCount(ValidToolsByRegion[0]);
+                            ++ToolIndex)
+                        {
+                            if(ValidToolsByRegion[CurrentRegion][ToolIndex] != Snapshot.EquippedTool)
                             {
-                                if(ValidToolsByRegion[CurrentRegion][ToolIndex] == NewTool)
-                                {
-                                    IsValidMove = true;
-                                    break;
-                                }
+                                NewTool = ValidToolsByRegion[CurrentRegion][ToolIndex];
+                                break;
                             }
                         }
-                        if(IsValidMove &&
-                           (NewTimePassed < Times[NewTool][NewMapOffset]) &&
-                           (NewTimePassed < TargetTimePassed))
+                    }
+
+                    if((NewTimePassed < Times[NewTool][NewMapOffset]) &&
+                       (NewTimePassed < TargetTimePassed))
+                    {
+                        if(NewMapOffset == TargetMapOffset)
                         {
-                            if(NewMapOffset == TargetMapOffset)
+                            if(NewTool != Tool_Torch)
                             {
-                                if(NewTool != Tool_Torch)
-                                {
-                                    NewTimePassed += ToolSwitchDuration;
-                                }
-                                if(NewTimePassed < TargetTimePassed)
-                                {
-                                    TargetTimePassed = NewTimePassed;
-                                }
+                                NewTimePassed += ToolSwitchDuration;
                             }
-                            else
+                            if(NewTimePassed < TargetTimePassed)
                             {
-                                snapshot NewSnapshot = {(u32)NewX, (u32)NewY, NewTimePassed, NewTool};
-                                Enqueue(&SnapshotQueue, &NewSnapshot);
+                                TargetTimePassed = NewTimePassed;
                             }
-                            Times[NewTool][NewMapOffset] = NewTimePassed;
                         }
+                        else
+                        {
+                            snapshot NewSnapshot = {(u32)NewX, (u32)NewY, NewTimePassed, NewTool};
+                            Enqueue(&SnapshotQueue, &NewSnapshot);
+                        }
+                        Times[NewTool][NewMapOffset] = NewTimePassed;
                     }
                 }
             }
