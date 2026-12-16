@@ -18,4 +18,10 @@ struct nanobots
     nanobot *Data;
 };
 
+struct graph_edge
+{
+    u32 IndexA;
+    u32 IndexB;
+};
+
 #endif

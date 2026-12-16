@@ -37,11 +37,11 @@ ParseNanobot(parser *Parser)
 }
 
 internal nanobots
-ParseInput(char *Input)
+ParseInput(memory_arena *Arena, char *Input)
 {
     nanobots Result = {};
     Result.Count = CountLines(Input);
-    Result.Data = (nanobot *)malloc(Result.Count * sizeof(nanobot));
+    Result.Data = PushArray(Arena, Result.Count, nanobot);
 
     parser Parser = {Input};
 
@@ -83,6 +83,39 @@ SolvePart1(nanobots Nanobots)
     printf("%u\n", InRangeCount);
 }
 
+inline b32
+SignalsOverlap(nanobot A, nanobot B)
+{
+    b32 Result = (ManhattanDistance(A.P, B.P) <= (A.r + B.r));
+    return(Result);
+}
+
+internal void
+SolvePart2(memory_arena *Arena, nanobots Nanobots)
+{
+    u32 MaxEdgeCount = Nanobots.Count*Nanobots.Count;
+    graph_edge *Edges = PushArray(Arena, MaxEdgeCount, graph_edge);
+    u32 EdgeCount = 0;
+
+    for(u32 BotIndex = 0;
+        (BotIndex + 1) < Nanobots.Count;
+        ++BotIndex)
+    {
+        nanobot Bot = Nanobots.Data[BotIndex];
+        for(u32 OtherBotIndex = BotIndex + 1;
+            OtherBotIndex < Nanobots.Count;
+            ++OtherBotIndex)
+        {
+            nanobot OtherBot = Nanobots.Data[OtherBotIndex];
+            if(SignalsOverlap(Bot, OtherBot))
+            {
+                Assert(EdgeCount < MaxEdgeCount);
+                Edges[EdgeCount++] = {BotIndex, OtherBotIndex};
+            }
+        }
+    }
+}
+
 int
 main(int ArgCount, char **Args)
 {
@@ -90,8 +123,14 @@ main(int ArgCount, char **Args)
     char *Input = ReadEntireFileAndNullTerminate(InputFileName);
     if(Input)
     {
-        nanobots Nanobots = ParseInput(Input);
+        memory_index ArenaSize = Megabytes(32);
+        void *ArenaBase = malloc(ArenaSize);
+        memory_arena Arena;
+        InitializeArena(&Arena, ArenaSize, ArenaBase);
+
+        nanobots Nanobots = ParseInput(&Arena, Input);
         SolvePart1(Nanobots);
+        SolvePart2(&Arena, Nanobots);
     }
     else
     {
