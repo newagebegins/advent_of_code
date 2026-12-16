@@ -56,6 +56,33 @@ ParseInput(char *Input)
     return(Result);
 }
 
+internal void
+SolvePart1(nanobots Nanobots)
+{
+    s32 MaxR = 0;
+    u32 NanobotWithMaxRIndex = 0;
+    for(u32 NanobotIndex = 0;
+        NanobotIndex < Nanobots.Count;
+        ++NanobotIndex)
+    {
+        if(MaxR < Nanobots.Data[NanobotIndex].r)
+        {
+            MaxR = Nanobots.Data[NanobotIndex].r;
+            NanobotWithMaxRIndex = NanobotIndex;
+        }
+    }
+
+    u32 InRangeCount = 0;
+    nanobot NanobotWithMaxR = Nanobots.Data[NanobotWithMaxRIndex];
+    for(u32 NanobotIndex = 0;
+        NanobotIndex < Nanobots.Count;
+        ++NanobotIndex)
+    {
+        InRangeCount += (ManhattanDistance(NanobotWithMaxR.P, Nanobots.Data[NanobotIndex].P) <= NanobotWithMaxR.r);
+    }
+    printf("%u\n", InRangeCount);
+}
+
 int
 main(int ArgCount, char **Args)
 {
@@ -64,29 +91,7 @@ main(int ArgCount, char **Args)
     if(Input)
     {
         nanobots Nanobots = ParseInput(Input);
-
-        s32 MaxR = 0;
-        u32 NanobotWithMaxRIndex = 0;
-        for(u32 NanobotIndex = 0;
-            NanobotIndex < Nanobots.Count;
-            ++NanobotIndex)
-        {
-            if(MaxR < Nanobots.Data[NanobotIndex].r)
-            {
-                MaxR = Nanobots.Data[NanobotIndex].r;
-                NanobotWithMaxRIndex = NanobotIndex;
-            }
-        }
-
-        u32 InRangeCount = 0;
-        nanobot NanobotWithMaxR = Nanobots.Data[NanobotWithMaxRIndex];
-        for(u32 NanobotIndex = 0;
-            NanobotIndex < Nanobots.Count;
-            ++NanobotIndex)
-        {
-            InRangeCount += (ManhattanDistance(NanobotWithMaxR.P, Nanobots.Data[NanobotIndex].P) <= NanobotWithMaxR.r);
-        }
-        printf("%u\n", InRangeCount);
+        SolvePart1(Nanobots);
     }
     else
     {
